@@ -1294,7 +1294,7 @@ def cadastrar_empresa():
                 flash(f"Empresa '{nome}' cadastrada e aberta na sua sessao.", "success")
                 return redirect(url_for("dashboard"))
 
-    return render_template("cadastrar_empresa.html", erro=erro, active_page="cadastrar_empresa")
+    return render_template("cadastrar_empresa.html", erro=erro, form_data=request.form, active_page="cadastrar_empresa")
 
 
 @app.route("/empresas", methods=["GET", "POST"])
