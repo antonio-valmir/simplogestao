@@ -292,10 +292,10 @@ def clientes():
     with get_db_connection() as conn:
         _garantir_colunas_clientes(conn)
         empresa = get_empresa_ativa(conn, session.get("empresa_id"))
-        if not empresa:
+        empresa_id = empresa[0] if empresa else None
+        if request.method == "POST" and not empresa_id:
             flash("Selecione ou cadastre uma empresa antes de acessar esta area.", "warning")
             return redirect(url_for("empresas"))
-        empresa_id = empresa[0]
         acao = (request.form.get("acao") or "cadastrar").strip().lower()
         cliente_editar_id = request.args.get("editar", type=int)
 
@@ -478,17 +478,19 @@ def clientes():
 
                 return redirect(url_for("clientes"))
 
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, nome, cpf, telefone, email, cep, endereco, rua, numero, complemento, bairro, cidade
-                FROM clientes
-                WHERE empresa_id = %s
-                ORDER BY id DESC;
-                """,
-                (empresa_id,),
-            )
-            lista_clientes = cur.fetchall()
+        lista_clientes = []
+        if empresa_id:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, nome, cpf, telefone, email, cep, endereco, rua, numero, complemento, bairro, cidade
+                    FROM clientes
+                    WHERE empresa_id = %s
+                    ORDER BY id DESC;
+                    """,
+                    (empresa_id,),
+                )
+                lista_clientes = cur.fetchall()
 
         cliente_para_editar = None
         if cliente_editar_id:
@@ -509,10 +511,10 @@ def clientes():
 def repor_produto(produto_id):
     with get_db_connection() as conn:
         empresa = get_empresa_ativa(conn, session.get("empresa_id"))
-        if not empresa:
+        empresa_id = empresa[0] if empresa else None
+        if request.method == "POST" and not empresa_id:
             flash("Selecione ou cadastre uma empresa antes de acessar esta area.", "warning")
             return redirect(url_for("empresas"))
-        empresa_id = empresa[0]
 
         qtd_raw = (request.form.get("quantidade") or "").strip()
         try:
@@ -550,10 +552,10 @@ def repor_produto(produto_id):
 def produtos():
     with get_db_connection() as conn:
         empresa = get_empresa_ativa(conn, session.get("empresa_id"))
-        if not empresa:
+        empresa_id = empresa[0] if empresa else None
+        if request.method == "POST" and not empresa_id:
             flash("Selecione ou cadastre uma empresa antes de acessar esta area.", "warning")
             return redirect(url_for("empresas"))
-        empresa_id = empresa[0]
 
         if request.method == "POST":
             nome = request.form.get("nome", "").strip()
@@ -585,17 +587,19 @@ def produtos():
             return redirect(url_for("produtos"))
 
         garantir_tabelas_base(conn)
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT id, nome, preco, estoque, codigo, categoria, tipo
-                FROM produtos
-                WHERE empresa_id = %s
-                ORDER BY id DESC;
-                """,
-                (empresa_id,),
-            )
-            lista_produtos = cur.fetchall()
+        lista_produtos = []
+        if empresa_id:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, nome, preco, estoque, codigo, categoria, tipo
+                    FROM produtos
+                    WHERE empresa_id = %s
+                    ORDER BY id DESC;
+                    """,
+                    (empresa_id,),
+                )
+                lista_produtos = cur.fetchall()
 
     return render_template("produtos.html", produtos=lista_produtos, active_page="produtos")
 
@@ -758,7 +762,7 @@ def vendas():
         garantir_estrutura_vendas(conn)
         empresa = get_empresa_ativa(conn, session.get("empresa_id"))
         empresa_id = _empresa_id_seguro(empresa)
-        if not empresa_id:
+        if request.method == "POST" and not empresa_id:
             flash("Selecione ou cadastre uma empresa antes de acessar Vendas.", "warning")
             return redirect(url_for("empresas"))
 
@@ -901,43 +905,52 @@ def vendas():
         produtos_lista = []
         vendas_lista = []
 
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT id, nome FROM clientes WHERE empresa_id = %s ORDER BY nome ASC;",
-                (empresa_id,),
-            )
-            clientes_lista = cur.fetchall()
-
-            cur.execute(
-                "SELECT id, nome, preco, estoque FROM produtos WHERE empresa_id = %s ORDER BY nome ASC;",
-                (empresa_id,),
-            )
-            produtos_lista = cur.fetchall()
-
-            cur.execute(
-                """
-                SELECT
-                    v.id,
-                    COALESCE(c.nome, 'Consumidor final') AS cliente_nome,
-                    COALESCE(v.forma_pagamento, 'À vista') AS forma_pagamento,
-                    v.total
-                FROM vendas v
-                LEFT JOIN clientes c ON c.id = v.cliente_id AND c.empresa_id = v.empresa_id
-                WHERE v.empresa_id = %s
-                ORDER BY v.id DESC
-                LIMIT 30;
-                """,
-                (empresa_id,),
-            )
-            vendas_lista = cur.fetchall()
+        if empresa_id:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, nome FROM clientes WHERE empresa_id = %s ORDER BY nome ASC;",
+                    (empresa_id,),
+                )
+                clientes_lista = cur.fetchall()
+                cur.execute(
+                    "SELECT id, nome, preco, estoque, codigo FROM produtos WHERE empresa_id = %s ORDER BY nome ASC;",
+                    (empresa_id,),
+                )
+                produtos_lista = cur.fetchall()
+                cur.execute(
+                    """
+                    SELECT
+                        v.id,
+                        v.total,
+                        v.criado_em,
+                        COALESCE(c.nome, 'Consumidor final') AS cliente_nome,
+                        COALESCE(v.forma_pagamento, 'À vista') AS forma_pagamento,
+                        COALESCE(
+                            string_agg(
+                                p.nome || ' (' || vi.quantidade || 'x)',
+                                ', ' ORDER BY vi.id ASC
+                            ),
+                            ''
+                        ) AS itens_resumo
+                    FROM vendas v
+                    LEFT JOIN clientes c ON c.id = v.cliente_id AND c.empresa_id = v.empresa_id
+                    LEFT JOIN venda_itens vi ON vi.venda_id = v.id
+                    LEFT JOIN produtos p ON p.id = vi.produto_id
+                    WHERE v.empresa_id = %s
+                    GROUP BY v.id, v.total, v.criado_em, c.nome, v.forma_pagamento
+                    ORDER BY v.id DESC;
+                    """,
+                    (empresa_id,),
+                )
+                vendas_lista = cur.fetchall()
 
     return render_template(
         "vendas.html",
-        active_page="vendas",
-        erro_venda=erro_venda,
         clientes=clientes_lista,
         produtos=produtos_lista,
         vendas=vendas_lista,
+        erro_venda=erro_venda,
+        active_page="vendas",
     )
 
 
@@ -1294,6 +1307,8 @@ def cadastrar_empresa():
                 flash(f"Empresa '{nome}' cadastrada e aberta na sua sessao.", "success")
                 return redirect(url_for("dashboard"))
 
+    return render_template("cadastrar_empresa.html", erro=erro, form_data=request.form, active_page="cadastrar_empresa")
+
 
 @app.route("/empresas/sair", methods=["GET", "POST"])
 def sair_empresa():
@@ -1305,8 +1320,6 @@ def sair_empresa():
     session.pop("empresa_nome", None)
     flash("Você saiu da empresa ativa. Selecione ou cadastre uma empresa para continuar.", "info")
     return redirect(url_for("empresas"))
-
-    return render_template("cadastrar_empresa.html", erro=erro, form_data=request.form, active_page="cadastrar_empresa")
 
 
 @app.route("/empresas", methods=["GET", "POST"])
@@ -1887,7 +1900,7 @@ def financeiro():
         garantir_tabelas_compras_financeiro(conn)
         empresa = get_empresa_ativa(conn, session.get("empresa_id"))
         empresa_id = _empresa_id_seguro(empresa)
-        if not empresa_id:
+        if request.method == "POST" and not empresa_id:
             flash("Selecione ou cadastre uma empresa antes de acessar o Financeiro.", "warning")
             return redirect(url_for("empresas"))
 
@@ -1976,97 +1989,98 @@ def financeiro():
         historico = []
         lancamentos = []
 
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT
-                    COALESCE(SUM(CASE WHEN tipo = 'entrada' AND status = 'Pago' THEN valor ELSE 0 END), 0)
-                    - COALESCE(SUM(CASE WHEN tipo = 'saida' AND status = 'Pago' THEN valor ELSE 0 END), 0) AS saldo_caixa,
-                    COALESCE(SUM(CASE WHEN tipo = 'entrada' AND status = 'Pendente' THEN valor ELSE 0 END), 0) AS a_receber,
-                    COALESCE(SUM(CASE WHEN tipo = 'saida' AND status = 'Pendente' THEN valor ELSE 0 END), 0) AS a_pagar
-                FROM lancamentos_financeiros
-                WHERE empresa_id = %s AND status != 'Cancelado';
-                """,
-                (empresa_id,),
-            )
-            fin_row = cur.fetchone()
-            if fin_row:
-                resumo["saldo_caixa"] = Decimal(str(fin_row[0] or 0))
-                resumo["a_receber"] = Decimal(str(fin_row[1] or 0))
-                resumo["a_pagar"] = Decimal(str(fin_row[2] or 0))
-
-            cur.execute(
-                """
-                SELECT
-                    id, criado_em, tipo, origem, descricao,
-                    forma_pagamento, valor, status, vencimento
-                FROM lancamentos_financeiros
-                WHERE empresa_id = %s
-                ORDER BY id DESC;
-                """,
-                (empresa_id,),
-            )
-            lancamentos = cur.fetchall()
-
-            cur.execute("SELECT to_regclass('public.vendas');")
-            tem_vendas = cur.fetchone()[0] is not None
-            if tem_vendas:
+        if empresa_id:
+            with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT column_name
-                    FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'vendas';
-                    """
+                    SELECT
+                        COALESCE(SUM(CASE WHEN tipo = 'entrada' AND status = 'Pago' THEN valor ELSE 0 END), 0)
+                        - COALESCE(SUM(CASE WHEN tipo = 'saida' AND status = 'Pago' THEN valor ELSE 0 END), 0) AS saldo_caixa,
+                        COALESCE(SUM(CASE WHEN tipo = 'entrada' AND status = 'Pendente' THEN valor ELSE 0 END), 0) AS a_receber,
+                        COALESCE(SUM(CASE WHEN tipo = 'saida' AND status = 'Pendente' THEN valor ELSE 0 END), 0) AS a_pagar
+                    FROM lancamentos_financeiros
+                    WHERE empresa_id = %s AND status != 'Cancelado';
+                    """,
+                    (empresa_id,),
                 )
-                cols_vendas = {r[0] for r in cur.fetchall()}
-                if "empresa_id" in cols_vendas:
-                    valor_col = "total" if "total" in cols_vendas else ("valor_total" if "valor_total" in cols_vendas else None)
-                    pag_col = "forma_pagamento" if "forma_pagamento" in cols_vendas else None
-                    data_col = "criado_em" if "criado_em" in cols_vendas else ("data" if "data" in cols_vendas else None)
+                fin_row = cur.fetchone()
+                if fin_row:
+                    resumo["saldo_caixa"] = Decimal(str(fin_row[0] or 0))
+                    resumo["a_receber"] = Decimal(str(fin_row[1] or 0))
+                    resumo["a_pagar"] = Decimal(str(fin_row[2] or 0))
 
-                    if valor_col:
-                        cur.execute(
-                            f"""
-                            SELECT COUNT(*), COALESCE(SUM({valor_col}), 0)
-                            FROM vendas
-                            WHERE empresa_id = %s;
-                            """,
-                            (empresa_id,),
-                        )
-                        v_res = cur.fetchone()
-                        qtd = int(v_res[0] or 0)
-                        tot = Decimal(str(v_res[1] or 0))
-                        resumo["qtd_vendas"] = qtd
-                        resumo["total_avista"] = tot
-                        resumo["ticket_medio"] = (tot / Decimal(qtd)).quantize(Decimal("0.01")) if qtd > 0 else Decimal("0.00")
+                cur.execute(
+                    """
+                    SELECT
+                        id, criado_em, tipo, origem, descricao,
+                        forma_pagamento, valor, status, vencimento
+                    FROM lancamentos_financeiros
+                    WHERE empresa_id = %s
+                    ORDER BY id DESC;
+                    """,
+                    (empresa_id,),
+                )
+                lancamentos = cur.fetchall()
 
-                        if pag_col:
+                cur.execute("SELECT to_regclass('public.vendas');")
+                tem_vendas = cur.fetchone()[0] is not None
+                if tem_vendas:
+                    cur.execute(
+                        """
+                        SELECT column_name
+                        FROM information_schema.columns
+                        WHERE table_schema = 'public' AND table_name = 'vendas';
+                        """
+                    )
+                    cols_vendas = {r[0] for r in cur.fetchall()}
+                    if "empresa_id" in cols_vendas:
+                        valor_col = "total" if "total" in cols_vendas else ("valor_total" if "valor_total" in cols_vendas else None)
+                        pag_col = "forma_pagamento" if "forma_pagamento" in cols_vendas else None
+                        data_col = "criado_em" if "criado_em" in cols_vendas else ("data" if "data" in cols_vendas else None)
+
+                        if valor_col:
                             cur.execute(
                                 f"""
-                                SELECT COALESCE({pag_col}, 'Nao informado'), COUNT(*), COALESCE(SUM({valor_col}), 0)
+                                SELECT COUNT(*), COALESCE(SUM({valor_col}), 0)
                                 FROM vendas
-                                WHERE empresa_id = %s
-                                GROUP BY COALESCE({pag_col}, 'Nao informado')
-                                ORDER BY 3 DESC;
+                                WHERE empresa_id = %s;
                                 """,
                                 (empresa_id,),
                             )
-                            por_pagamento = cur.fetchall()
+                            v_res = cur.fetchone()
+                            qtd = int(v_res[0] or 0)
+                            tot = Decimal(str(v_res[1] or 0))
+                            resumo["qtd_vendas"] = qtd
+                            resumo["total_avista"] = tot
+                            resumo["ticket_medio"] = (tot / Decimal(qtd)).quantize(Decimal("0.01")) if qtd > 0 else Decimal("0.00")
 
-                        order_expr = f"{data_col} DESC NULLS LAST, id DESC" if data_col else "id DESC"
-                        dt_expr = data_col if data_col else "NULL"
-                        pg_expr = pag_col if pag_col else "'Nao informado'"
-                        cur.execute(
-                            f"""
-                            SELECT id, {dt_expr}, 'Consumidor final', '-', {pg_expr}, {valor_col}
-                            FROM vendas
-                            WHERE empresa_id = %s
-                            ORDER BY {order_expr}
-                            LIMIT 50;
-                            """,
-                            (empresa_id,),
-                        )
-                        historico = cur.fetchall()
+                            if pag_col:
+                                cur.execute(
+                                    f"""
+                                    SELECT COALESCE({pag_col}, 'Nao informado'), COUNT(*), COALESCE(SUM({valor_col}), 0)
+                                    FROM vendas
+                                    WHERE empresa_id = %s
+                                    GROUP BY COALESCE({pag_col}, 'Nao informado')
+                                    ORDER BY 3 DESC;
+                                    """,
+                                    (empresa_id,),
+                                )
+                                por_pagamento = cur.fetchall()
+
+                            order_expr = f"{data_col} DESC NULLS LAST, id DESC" if data_col else "id DESC"
+                            dt_expr = data_col if data_col else "NULL"
+                            pg_expr = pag_col if pag_col else "'Nao informado'"
+                            cur.execute(
+                                f"""
+                                SELECT id, {dt_expr}, 'Consumidor final', '-', {pg_expr}, {valor_col}
+                                FROM vendas
+                                WHERE empresa_id = %s
+                                ORDER BY {order_expr}
+                                LIMIT 50;
+                                """,
+                                (empresa_id,),
+                            )
+                            historico = cur.fetchall()
 
     return render_template(
         "financeiro.html",
