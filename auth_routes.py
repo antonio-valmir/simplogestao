@@ -30,8 +30,6 @@ def _enviar_reset(dest, link):
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
-    if session.get("usuario_id"):
-        return redirect(url_for("index"))
     email_pre = ""
     if request.method == "POST":
         email = (request.form.get("email") or "").strip().lower()
