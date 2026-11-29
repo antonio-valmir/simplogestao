@@ -128,11 +128,30 @@
 
     <div class="main-wrapper">
       <header class="topbar">
-        <div class="topbar-company">
-          <div class="topbar-company-icon">🏪</div>
-          <div>
-            <div class="topbar-company-name">{{ empresa.nome }}</div>
-            <div class="topbar-company-doc">{{ empresa.documento }}</div>
+        <div style="position: relative;">
+          <button type="button" class="topbar-company" id="btnCompanyMenu" aria-expanded="false" aria-controls="painelCompanyMenu" style="cursor: pointer; background: inherit; border: 1px solid var(--border-color, #e2e8f0); border-radius: 10px; padding: 6px 10px; font-family: inherit; text-align: left; display: flex; align-items: center; gap: 10px;">
+            <div class="topbar-company-icon">🏪</div>
+            <div>
+              <div class="topbar-company-name">{{ empresa.nome }}</div>
+              <div class="topbar-company-doc">{{ empresa.documento }}</div>
+            </div>
+            <span style="font-size: 10px; color: var(--text-muted);">⌄</span>
+          </button>
+          <div id="painelCompanyMenu" role="menu" style="display: none; position: absolute; left: 0; top: calc(100% + 8px); min-width: 220px; background: var(--card-bg, #ffffff); border: 1px solid var(--border-color, #e2e8f0); border-radius: 10px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.12); padding: 6px; z-index: 90;">
+            <div style="padding: 8px 10px; border-bottom: 1px solid var(--border-color, #f1f5f9); margin-bottom: 4px;">
+              <div style="font-size: 13px; font-weight: 700; color: var(--text-main, #0f172a);">{{ empresa.nome }}</div>
+              {% if empresa.documento %}
+                <div style="font-size: 11.5px; color: var(--text-muted, #64748b); word-break: break-all;">{{ empresa.documento }}</div>
+              {% endif %}
+            </div>
+            <a href="{{ url_for('empresas') }}" role="menuitem" style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 600; color: var(--text-main, #0f172a);">
+              <span>🏢</span>
+              <span>Trocar / Gerenciar empresas</span>
+            </a>
+            <a href="{{ url_for('sair_empresa') }}" role="menuitem" style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 7px; text-decoration: none; font-size: 13px; font-weight: 600; color: #b91c1c;">
+              <span>🚪</span>
+              <span>Sair da empresa</span>
+            </a>
           </div>
         </div>
 
@@ -451,6 +470,46 @@
 
   document.addEventListener("keydown", function(e) {
     if (e.key === "Escape" && modal.style.display === "flex") fechar();
+  });
+})();
+</script>
+
+<script>
+(function() {
+  const btnCompany = document.getElementById("btnCompanyMenu");
+  const panelCompany = document.getElementById("painelCompanyMenu");
+  const btnUser = document.getElementById("btnUserMenu");
+  const panelUser = document.getElementById("painelUserMenu");
+  if (!btnCompany || !panelCompany) return;
+
+  function fecharCompany() {
+    panelCompany.style.display = "none";
+    btnCompany.setAttribute("aria-expanded", "false");
+  }
+
+  function fecharUser() {
+    if (!btnUser || !panelUser) return;
+    panelUser.style.display = "none";
+    btnUser.setAttribute("aria-expanded", "false");
+  }
+
+  btnCompany.addEventListener("click", function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    fecharUser();
+    const aberto = panelCompany.style.display === "block";
+    panelCompany.style.display = aberto ? "none" : "block";
+    btnCompany.setAttribute("aria-expanded", aberto ? "false" : "true");
+  });
+
+  document.addEventListener("click", function(e) {
+    if (!panelCompany.contains(e.target) && !btnCompany.contains(e.target)) {
+      fecharCompany();
+    }
+  });
+
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape") fecharCompany();
   });
 })();
 </script>

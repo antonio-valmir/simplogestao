@@ -1294,6 +1294,18 @@ def cadastrar_empresa():
                 flash(f"Empresa '{nome}' cadastrada e aberta na sua sessao.", "success")
                 return redirect(url_for("dashboard"))
 
+
+@app.route("/empresas/sair", methods=["GET", "POST"])
+def sair_empresa():
+    if not session.get("usuario_id"):
+        flash("Faça login para acessar o sistema.", "warning")
+        return redirect(url_for("auth.login"))
+
+    session.pop("empresa_id", None)
+    session.pop("empresa_nome", None)
+    flash("Você saiu da empresa ativa. Selecione ou cadastre uma empresa para continuar.", "info")
+    return redirect(url_for("empresas"))
+
     return render_template("cadastrar_empresa.html", erro=erro, form_data=request.form, active_page="cadastrar_empresa")
 
 
