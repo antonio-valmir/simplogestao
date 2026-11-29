@@ -188,7 +188,7 @@
             <strong style="margin-right:10px;">{{ emp.nome }}</strong>
             <span style="color:var(--text-muted);font-size:13px;white-space:nowrap;">{{ emp.documento or "-" }}</span>
             {% if emp.ativa %}
-              <span class="badge" style="margin-left:8px;">Em uso agora</span>
+              <span class="btn-em-uso-agora" style="margin-left:8px;">● Em uso agora</span>
             {% else %}
               <form method="post" action="{{ url_for('trocar_empresa_ativa', empresa_id=emp.id) }}" style="display:inline;margin-left:8px;">
                 <input type="hidden" name="next" value="{{ url_for('empresas') }}">
