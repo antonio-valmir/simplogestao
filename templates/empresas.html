@@ -4,7 +4,7 @@
 <div class="page-header">
   <div>
     <h1>Minhas Empresas</h1>
-    <p>Lista de empresas cadastradas. Acesse a seção isolada, edite ou exclua conforme necessário.</p>
+    <p>Todas as suas empresas cadastradas ficam ativas para trabalho. Alterne o painel em foco abaixo ou clicando no avatar da barra lateral.</p>
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
     <a href="{{ url_for('cadastrar_empresa') }}" class="btn-primary" style="text-decoration:none;">Cadastrar Empresa</a>
@@ -188,9 +188,12 @@
             <strong style="margin-right:10px;">{{ emp.nome }}</strong>
             <span style="color:var(--text-muted);font-size:13px;white-space:nowrap;">{{ emp.documento or "-" }}</span>
             {% if emp.ativa %}
-              <span class="badge" style="margin-left:8px;">Seção ativa</span>
-            {% elif not emp.autenticada %}
-              <a href="{{ url_for('empresas', entrar=emp.id) }}" style="margin-left:8px;font-size:12px;">Entrar</a>
+              <span class="badge" style="margin-left:8px;">Em uso agora</span>
+            {% else %}
+              <form method="post" action="{{ url_for('trocar_empresa_ativa', empresa_id=emp.id) }}" style="display:inline;margin-left:8px;">
+                <input type="hidden" name="next" value="{{ url_for('empresas') }}">
+                <button type="submit" style="font-size:12px;padding:3px 9px;border-radius:6px;border:1px solid #2563eb;background:#eff6ff;color:#1d4ed8;font-weight:600;cursor:pointer;">Usar agora</button>
+              </form>
             {% endif %}
           </td>
           <td style="vertical-align:middle;">

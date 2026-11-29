@@ -121,11 +121,7 @@ def _ids_empresas_da_conta():
 def _empresas_visiveis_ids():
     if not session.get("usuario_id"):
         return set()
-    permitidas = _ids_empresas_da_conta()
-    if not permitidas:
-        return set()
-    autenticadas = _empresas_autenticadas_set()
-    return permitidas & autenticadas if autenticadas else permitidas
+    return _ids_empresas_da_conta()
 
 
 def _garantir_colunas_empresas():
@@ -217,9 +213,38 @@ def inject_globals():
             "status": "Conectada",
         }
 
+    empresas_usuario = []
+    try:
+        ids_conta = sorted(_ids_empresas_da_conta())
+        if ids_conta:
+            placeholders = ",".join(["%s"] * len(ids_conta))
+            with get_db_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        f"SELECT id, nome, documento, doc_digits, status FROM empresas WHERE id IN ({placeholders}) ORDER BY nome ASC;",
+                        tuple(ids_conta),
+                    )
+                    rows_emp = cur.fetchall()
+            ativo_id = session.get("empresa_id")
+            for r in rows_emp:
+                nome_emp = (r[1] or "Empresa").strip()
+                partes = [p[0].upper() for p in nome_emp.split() if p][:2]
+                iniciais = "".join(partes) if partes else "EM"
+                empresas_usuario.append({
+                    "id": r[0],
+                    "nome": nome_emp,
+                    "documento": r[2] or r[3] or "",
+                    "status": r[4] or "Ativa",
+                    "iniciais": iniciais,
+                    "ativa": (ativo_id == r[0]),
+                })
+    except Exception:
+        empresas_usuario = []
+
     return {
         "safe_url": safe_url,
         "empresa_ativa": empresa_info,
+        "empresas_usuario": empresas_usuario,
     }
 
 @app.route("/")
@@ -2120,6 +2145,33 @@ def ajuda():
         pagina="ajuda",
         empresa_ativa=_formatar_empresa_ctx(empresa),
     )
+
+
+@app.route("/empresas/trocar/<int:empresa_id>", methods=["POST"])
+def trocar_empresa_ativa(empresa_id):
+    if not session.get("usuario_id"):
+        flash("Faça login para alternar entre suas empresas.", "warning")
+        return redirect(url_for("auth.login"))
+
+    permitidas = _ids_empresas_da_conta()
+    if int(empresa_id) not in permitidas:
+        flash("Empresa não vinculada à sua conta.", "warning")
+        return redirect(url_for("empresas"))
+
+    with get_db_connection() as conn:
+        emp = get_empresa_ativa(conn, int(empresa_id))
+        if not emp:
+            flash("Empresa não encontrada.", "warning")
+            return redirect(url_for("empresas"))
+        _marcar_empresa_autenticada(emp[0])
+        session["empresa_id"] = int(emp[0])
+        session["empresa_nome"] = emp[1]
+        flash("Empresa ativa alternada para '{}'.".format(emp[1]), "success")
+
+    destino = (request.form.get("next") or request.referrer or "").strip()
+    if destino and "/empresas/trocar/" not in destino:
+        return redirect(destino)
+    return redirect(url_for("dashboard"))
 
 
 if __name__ == "__main__":

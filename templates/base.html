@@ -105,14 +105,17 @@
       </div>
 
       <div class="tenant-box">
-        <div class="tenant-row">
-          <div class="tenant-icon">🏪</div>
-          <div>
-            <div class="tenant-caption">Empresa Ativa</div>
-            <div class="tenant-name">{{ empresa.nome }}</div>
+        <button type="button" id="btnAbrirAvataresEmpresa" class="tenant-row" title="Clique para ver e alternar entre suas empresas cadastradas" style="width:100%;background:transparent;border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:8px;cursor:pointer;text-align:left;color:inherit;font-family:inherit;transition:background 0.18s,border-color 0.18s;">
+          <div class="tenant-icon" style="font-weight:800;font-size:14px;letter-spacing:0.03em;">{{ empresa.iniciais if empresa and empresa.iniciais else '🏪' }}</div>
+          <div style="flex:1;min-width:0;">
+            <div class="tenant-caption" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span>Empresa em Foco</span>
+              <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(59,130,246,0.25);color:#bfdbfe;font-weight:700;">⇄ {{ empresas_usuario|length if empresas_usuario else 1 }}</span>
+            </div>
+            <div class="tenant-name" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ empresa.nome }}</div>
             <span class="status-pill">{{ empresa.status|default('Conectada') }}</span>
           </div>
-        </div>
+        </button>
         <div class="tenant-user">
           <div class="user-avatar-sm">👤</div>
           <div>
@@ -368,5 +371,88 @@
   });
 })();
 </script></script>
+
+  <!-- Tela / Modal de Avatares das Empresas do Usuário -->
+  <div id="modalAvataresEmpresas" role="dialog" aria-modal="true" aria-labelledby="tituloAvataresEmpresas" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.62);backdrop-filter:blur(2px);z-index:99999;align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#ffffff;color:#0f172a;width:100%;max-width:640px;max-height:88vh;overflow-y:auto;border-radius:14px;box-shadow:0 24px 50px rgba(15,23,42,0.3);border:1px solid #e2e8f0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid #e2e8f0;">
+        <div>
+          <h3 id="tituloAvataresEmpresas" style="margin:0;font-size:18px;font-weight:700;color:#0f172a;">Minhas Empresas Cadastradas</h3>
+          <p style="margin:3px 0 0 0;font-size:13px;color:#64748b;">Todas as suas empresas ficam ativas. Selecione um avatar para alternar o painel de trabalho.</p>
+        </div>
+        <button type="button" id="btnFecharAvataresX" aria-label="Fechar" style="background:none;border:none;font-size:24px;line-height:1;cursor:pointer;color:#475569;padding:4px 8px;">&times;</button>
+      </div>
+
+      <div style="padding:20px;">
+        {% if empresas_usuario %}
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:14px;">
+            {% for emp_item in empresas_usuario %}
+              <form method="post" action="{{ url_for('trocar_empresa_ativa', empresa_id=emp_item.id) }}" style="margin:0;">
+                <input type="hidden" name="next" value="{{ request.path }}">
+                <button type="submit" style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:16px 12px;border-radius:12px;cursor:pointer;font-family:inherit;transition:transform 0.15s,box-shadow 0.15s;border:2px solid {{ '#2563eb' if emp_item.ativa else '#e2e8f0' }};background:{{ '#eff6ff' if emp_item.ativa else '#f8fafc' }};box-shadow:{{ '0 6px 16px rgba(37,99,235,0.16)' if emp_item.ativa else 'none' }};">
+                  <div style="width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;letter-spacing:0.04em;color:#ffffff;background:{{ 'linear-gradient(135deg,#2563eb,#1d4ed8)' if emp_item.ativa else 'linear-gradient(135deg,#475569,#334155)' }};box-shadow:0 4px 10px rgba(15,23,42,0.15);">
+                    {{ emp_item.iniciais }}
+                  </div>
+                  <div style="width:100%;">
+                    <div style="font-size:14px;font-weight:700;color:#0f172a;line-height:1.3;word-break:break-word;">{{ emp_item.nome }}</div>
+                    <div style="font-size:11.5px;color:#64748b;margin-top:3px;">{{ emp_item.documento or 'Sem CPF/CNPJ' }}</div>
+                  </div>
+                  <div style="margin-top:auto;">
+                    {% if emp_item.ativa %}
+                      <span style="display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#dbeafe;color:#1d4ed8;">● Em uso agora</span>
+                    {% else %}
+                      <span style="display:inline-block;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:#e2e8f0;color:#334155;">Alternar para esta</span>
+                    {% endif %}
+                  </div>
+                </button>
+              </form>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div style="text-align:center;padding:24px 12px;color:#64748b;">
+            <p style="margin:0 0 12px 0;font-size:14px;">Nenhuma empresa vinculada à sua conta ainda.</p>
+            <a href="{{ safe_url('cadastrar_empresa', '/empresas/cadastrar') }}" class="btn-primary" style="text-decoration:none;">Cadastrar Primeira Empresa</a>
+          </div>
+        {% endif %}
+      </div>
+
+      <div style="padding:12px 20px;border-top:1px solid #e2e8f0;background:#f8fafc;border-radius:0 0 14px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <a href="{{ safe_url('empresas', '/empresas') }}" style="font-size:13px;font-weight:600;color:#2563eb;text-decoration:none;">⚙ Gerenciar todas as empresas</a>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <a href="{{ safe_url('cadastrar_empresa', '/empresas/cadastrar') }}" class="btn-primary" style="text-decoration:none;padding:7px 14px;font-size:13px;">+ Cadastrar Empresa</a>
+          <button type="button" id="btnFecharAvataresBtn" style="padding:7px 14px;font-size:13px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#334155;cursor:pointer;font-weight:600;">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function() {
+  const btnAbrir = document.getElementById("btnAbrirAvataresEmpresa");
+  const modal = document.getElementById("modalAvataresEmpresas");
+  if (!btnAbrir || !modal) return;
+
+  const fechar = () => { modal.style.display = "none"; };
+  const abrir = () => { modal.style.display = "flex"; };
+
+  btnAbrir.addEventListener("click", function(e) {
+    e.preventDefault();
+    abrir();
+  });
+
+  const bx = document.getElementById("btnFecharAvataresX");
+  const bb = document.getElementById("btnFecharAvataresBtn");
+  if (bx) bx.addEventListener("click", fechar);
+  if (bb) bb.addEventListener("click", fechar);
+
+  modal.addEventListener("click", function(e) {
+    if (e.target === modal) fechar();
+  });
+
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && modal.style.display === "flex") fechar();
+  });
+})();
+</script>
 </body>
 </html>
